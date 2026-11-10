@@ -1,0 +1,9 @@
+/* Every picture starts blurred (videos are off for now, see VIDEOS in imgguard.js) until the on-device model says it is safe
+   (imgguard.js adds data-nikao-ok). Unsafe ones get data-nikao-bad: no reveal. */
+img:not([data-nikao-ok]) {
+  filter: blur(24px) !important;
+}
+img[data-nikao-bad] {
+  filter: blur(48px) grayscale(1) !important;
+  pointer-events: none !important;
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Blocked · Nikao</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0A0D0B; color: #EEF5F0; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 560px; padding: 32px; text-align: center; }
+  .greek { font: italic 22px Georgia, serif; color: #34C77B; }
+  h1 { font-size: 34px; letter-spacing: -0.02em; margin: 8px 0; }
+  .what { color: #94A49B; word-break: break-all; }
+  .why { color: #5F6C65; font-size: 14px; }
+  blockquote { margin: 40px 0; font: italic 19px/1.6 Georgia, serif; }
+  cite { display: block; font: 600 13px system-ui; color: #34C77B; margin-top: 8px; font-style: normal; }
+  #call { margin: 28px 0 0; padding: 20px; border-radius: 16px; background: rgba(52, 199, 123, 0.12); }
+  #callText { font-size: 19px; font-weight: 600; margin: 0 0 12px; }
+  #num { font-size: 22px; font-weight: 700; margin: 0 0 16px; }
+  #wa { display: inline-block; padding: 14px 28px; border-radius: 999px; background: #34C77B; color: #04140B; font-weight: 700; text-decoration: none; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="greek">νικάω</div>
+  <h1>Blocked</h1>
+  <p class="what" id="what"></p>
+  <p class="why" id="why"></p>
+  <div id="call" hidden>
+    <p id="callText"></p>
+    <p id="num"></p>
+    <a id="wa" target="_blank" rel="noopener" hidden></a>
+  </div>
+  <blockquote id="verse"></blockquote>
+</main>
+<script src="blocked.js"></script>
+</body>
+</html>

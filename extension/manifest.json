@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Nikao",
+  "version": "1.0.0",
+  "description": "Nikao blocker: blocks sites, URL keywords, searches and page titles from your Nikao blocks, and blurs explicit pictures with an on-device model.",
+  "permissions": ["tabs", "webNavigation", "storage", "alarms", "declarativeNetRequest", "offscreen"],
+  "host_permissions": ["<all_urls>"],
+  "incognito": "spanning",
+  "background": { "service_worker": "background.js", "type": "module", "scripts": ["background.js"] },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_idle" },
+    { "matches": ["<all_urls>"], "js": ["imgguard.js"], "css": ["imgguard.css"], "run_at": "document_start", "all_frames": true, "match_about_blank": true }
+  ],
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "web_accessible_resources": [{ "resources": ["blocked.html"], "matches": ["<all_urls>"] }],
+  "browser_specific_settings": { "gecko": { "id": "blocker@nikao.app", "strict_min_version": "121.0" } }
+}

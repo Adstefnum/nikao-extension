@@ -1,0 +1,4 @@
+node_modules/
+.DS_Store
+# copied from the shared submodule (npm run build)
+extension/lib/

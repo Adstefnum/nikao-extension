@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Nikao options</title>
+<style>
+  :root { color-scheme: dark; }
+  body { background: #0A0D0B; color: #EEF5F0; font: 15px/1.5 system-ui, sans-serif; max-width: 560px; margin: 48px auto; padding: 0 16px; }
+  input { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; border: 1px solid #333; background: #131815; color: inherit; font: inherit; margin: 6px 0 14px; }
+  button { padding: 12px 24px; border-radius: 999px; border: 0; background: #34C77B; color: #04140B; font-weight: 600; cursor: pointer; }
+  p { color: #94A49B; }
+</style>
+</head>
+<body>
+<h1>Nikao</h1>
+<p>With the Nikao desktop app installed, nothing is needed here. On a computer without it, paste your link code (Nikao app → Devices and sync).</p>
+<label>Link code<input id="link" autocomplete="off" /></label>
+<label>Relay (leave empty for default)<input id="relay" autocomplete="off" /></label>
+<button id="save">Save</button> <span id="ok"></span>
+<script src="options.js"></script>
+</body>
+</html>

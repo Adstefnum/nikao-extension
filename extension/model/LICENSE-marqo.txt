@@ -1,0 +1,1 @@
+Marqo/nsfw-image-detection-384, Apache-2.0 (https://huggingface.co/Marqo/nsfw-image-detection-384). Exported to ONNX and int8-quantized for Nikao.

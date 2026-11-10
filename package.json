@@ -1,0 +1,9 @@
+{
+  "name": "nikao-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "mkdir -p extension/lib && cp shared/engine.js shared/lists.js shared/tries.js shared/nsfw.js extension/lib/",
+    "model": "node scripts/extension-model.mjs"
+  }
+}
