@@ -3,6 +3,7 @@
   "name": "Nikao",
   "version": "1.0.0",
   "description": "Nikao blocker: blocks sites, URL keywords, searches and page titles from your Nikao blocks, and blurs explicit pictures with an on-device model.",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "permissions": ["tabs", "webNavigation", "storage", "alarms", "declarativeNetRequest", "offscreen"],
   "host_permissions": ["<all_urls>"],
   "incognito": "spanning",
