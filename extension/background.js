@@ -1,6 +1,6 @@
 // Policy comes from the Nikao desktop daemon (127.0.0.1:47800), or, on machines
 // without it, straight from the sync account (link code in Options).
-import { SAFE_URL_RULES, YOUTUBE_HEADER_RULE, compile, defaultPolicy, dnrRules, matchResults, matchTitle, matchText, matchUrl } from './lib/engine.js';
+import { SAFE_URL_RULES, YOUTUBE_HEADER_RULE, compile, defaultPolicy, dnrRules, matchResults, matchTitle, matchText, matchUrl, useCatalog } from './lib/engine.js';
 import { countTry, triesToday } from './lib/tries.js';
 import { pageBlocked, strong, verdict, videoVerdict } from './lib/nsfw.js';
 
@@ -28,7 +28,13 @@ async function refresh() {
     if (link) {
       try {
         const [id, key] = link.split('.');
-        const r = await fetch(`${relay || 'https://nikao-relay.vercel.app'}/api/policy/get`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, key }) });
+        const base = relay || 'https://nikao-relay.vercel.app';
+        // The catalog carries the admin's global lists (the daemon does this itself); offline: the last copy.
+        const cat = await fetch(`${base}/api/catalog`).then((c) => (c.ok ? c.json() : null)).catch(() => null);
+        if (cat) await api.storage.local.set({ catalog: cat });
+        const stored = cat ?? (await api.storage.local.get('catalog')).catalog;
+        if (stored) useCatalog(stored);
+        const r = await fetch(`${base}/api/policy/get`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, key }) });
         if (r.ok) compiled = compile((await r.json()).policy);
       } catch {}
     }
@@ -36,7 +42,7 @@ async function refresh() {
   if (compiled) await api.storage.local.set({ compiled });
   // ponytail: no daemon and no link (or a fresh install): the built-in defaults, never nothing.
   else compiled = (await api.storage.local.get('compiled')).compiled ?? compile(defaultPolicy());
-  await syncRules().catch(() => {});
+  await syncRules().catch((e) => console.warn('Nikao: syncRules failed', e));
 }
 
 async function heartbeat() {
@@ -107,12 +113,13 @@ function topLevel(rx) {
   return parts;
 }
 
-// Split any regex the browser refuses (RE2 memory limit) until each part fits.
+// Split any regex the browser refuses (RE2 memory limit, non-ASCII text) until each part fits,
+// then keep at most the browser's regex rule count. The navigation check covers what is left out.
 async function fit(rules) {
   const out = [];
-  const ok = async (rx) => (await api.declarativeNetRequest.isRegexSupported?.({ regex: rx, isCaseSensitive: false }))?.isSupported !== false;
+  const ok = async (rx) => !/[^\x00-\x7f]/.test(rx) && (await api.declarativeNetRequest.isRegexSupported?.({ regex: rx, isCaseSensitive: false }))?.isSupported !== false;
   const put = async (r, rx) => {
-    if (await ok(rx)) return out.push({ ...r, id: out.length + 1, condition: { ...r.condition, regexFilter: rx } });
+    if (await ok(rx)) return out.push({ ...r, condition: { ...r.condition, regexFilter: rx } });
     const parts = topLevel(rx);
     if (parts.length < 2) return; // a single term too big: the navigation check still covers it
     const h = parts.length >> 1;
@@ -121,12 +128,20 @@ async function fit(rules) {
   };
   for (const r of rules) {
     if (r.condition.regexFilter) await put(r, r.condition.regexFilter);
-    else out.push({ ...r, id: out.length + 1 });
+    else out.push(r);
   }
-  return out;
+  // Over the cap the browser refuses the whole update, domain rules too. Higher priority (SafeSearch, allows) first.
+  const max = (api.declarativeNetRequest.MAX_NUMBER_OF_REGEX_RULES ?? 1000) - 10;
+  const regex = out.filter((r) => r.condition.regexFilter).sort((a, b) => (b.priority ?? 1) - (a.priority ?? 1));
+  if (regex.length > max) console.warn(`Nikao: ${regex.length - max} regex rules over the browser limit, left to the navigation check`);
+  return [...out.filter((r) => !r.condition.regexFilter), ...regex.slice(0, max)].map((r, i) => ({ ...r, id: i + 1 }));
 }
 
-async function syncRules() {
+// One update at a time: two at once clash on rule ids.
+let syncing = Promise.resolve();
+const syncRules = () => (syncing = syncing.then(syncNow, syncNow));
+
+async function syncNow() {
   if (!compiled) return;
   const rules = dnrRules(compiled, Date.now(), usage);
   // Above every allow rule (priority 3), so an allowed site or phrase never drops SafeSearch.
@@ -136,7 +151,15 @@ async function syncRules() {
   const key = JSON.stringify(rules);
   if (key === lastRules) return;
   const old = (await api.declarativeNetRequest.getDynamicRules()).map((r) => r.id);
-  await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old, addRules: await fit(rules) });
+  const add = await fit(rules);
+  try {
+    await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old, addRules: add });
+  } catch (e) {
+    // One bad rule fails the whole update and leaves no rules: add them one by one, skip the bad ones.
+    console.warn('Nikao: rule update failed, adding one by one', e);
+    await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old }).catch(() => {});
+    for (const r of add) await api.declarativeNetRequest.updateDynamicRules({ addRules: [r] }).catch((err) => console.warn('Nikao: rule skipped', err?.message, JSON.stringify(r).slice(0, 300)));
+  }
   lastRules = key;
 }
 
@@ -162,6 +185,9 @@ api.runtime.onMessage.addListener((msg, sender, reply) => {
 // Content script reports page titles and text typed into search boxes.
 api.runtime.onMessage.addListener((msg, sender) => {
   if (!compiled || !sender.tab) return;
+  // The relay's admin page and hosted app are where blocked sites and words are typed in, so typed text is free there.
+  // The built-in address only: a relay address from the options could point this at any site.
+  if (msg.typed != null && sender.tab.url?.startsWith('https://nikao-relay.vercel.app/')) return;
   const now = Date.now();
   const hit = msg.title != null ? matchTitle(compiled, msg.title, now, usage) : msg.typed != null ? matchText(compiled, msg.typed, now, usage) : Array.isArray(msg.results) ? matchResults(compiled, msg.results.slice(0, 40).map(String), now, usage) : null;
   if (hit) block(sender.tab.id, sender.tab.url ?? '', hit);
