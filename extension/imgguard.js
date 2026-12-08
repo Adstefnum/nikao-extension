@@ -35,7 +35,6 @@
       if (el instanceof HTMLVideoElement && (strikes.set(el, (strikes.get(el) ?? 0) + 1), strikes.get(el) < 2)) return;
       el.setAttribute(BAD, '');
       if (el instanceof HTMLVideoElement) el.pause();
-      api.runtime.sendMessage({ nsfwHit: v.why ?? 'unsafe', nsfwStrong: !!v.strong }).catch(() => {});
     } else if (v && !v.error && !v.skip) strikes.delete(el), el.setAttribute(OK, '');
     // An error keeps the picture blurred (fails closed).
   }

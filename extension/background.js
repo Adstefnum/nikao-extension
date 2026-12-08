@@ -2,7 +2,7 @@
 // without it, straight from the sync account (link code in Options).
 import { SAFE_URL_RULES, YOUTUBE_HEADER_RULE, compile, defaultPolicy, dnrRules, matchResults, matchTitle, matchText, matchUrl, useCatalog } from './lib/engine.js';
 import { countTry, triesToday } from './lib/tries.js';
-import { pageBlocked, strong, verdict, videoVerdict } from './lib/nsfw.js';
+import { strong, verdict, videoVerdict } from './lib/nsfw.js';
 
 const api = globalThis.browser ?? chrome;
 const DAEMON = 'http://127.0.0.1:47800';
@@ -197,7 +197,6 @@ api.runtime.onMessage.addListener((msg, sender) => {
 // {nsfw: {url} | {data} | {shot}}; the answer is {unsafe, why} | {error} | {off}.
 // Pictures are classified on this device only. Verdicts are cached by URL.
 const nsfwCache = new Map();
-const pageHits = new Map(); // tabId -> {url, n} unsafe pictures on the current page
 let classifier = null;
 
 async function ensureClassifier() {
@@ -264,22 +263,8 @@ api.runtime.onMessage.addListener((msg, sender, reply) => {
     nsfwCheck(msg.nsfw, sender.tab).then(reply, () => reply({ error: true }));
     return true;
   }
-  if (msg?.nsfwHit) {
-    // "Sexy" or mixed pictures (a cleavage still on Disney+) only stay blurred: the page stays usable.
-    // Several explicit ones (porn, hentai) mean the page itself is adult: close it (counts a try).
-    // A false positive (a Disney+ poster scored 0.4) must never close a page: only near-certain ones count.
-    if (msg.nsfwStrong !== true) return;
-    const t = sender.tab;
-    const prev = pageHits.get(t.id);
-    const n = prev?.url === t.url ? prev.n + 1 : 1;
-    pageHits.set(t.id, { url: t.url, n });
-    if (pageBlocked(n)) {
-      pageHits.delete(t.id);
-      block(t.id, t.url ?? '', { name: 'Image filter', why: `${n} explicit pictures` });
-    }
-  }
+  // Explicit pictures only blur: a page closes (and counts a try) for its site or a keyword, never for pictures.
 });
-api.tabs.onRemoved.addListener((id) => pageHits.delete(id));
 
 // Daily allowances: every tick, the focused tab's site counts half a minute for each
 // allowance rule it falls under; once a rule's minutes are used up, the tab is blocked.
