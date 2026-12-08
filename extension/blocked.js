@@ -18,7 +18,7 @@ bq.appendChild(cite);
 
 // From the 2nd blocked try today: call the partner now (name, number, WhatsApp link).
 const api = globalThis.browser ?? chrome;
-api.runtime.sendMessage({ blockedTry: { rule: q.get('r') ?? 'Blocked', why: q.get('w') ?? '' } }).then((t) => {
+api.runtime.sendMessage({ blockedTry: { rule: q.get('r') ?? 'Blocked', why: q.get('w') ?? '', u: q.get('u') ?? '' } }).then((t) => {
   if (!t || t.today < 2) return;
   const nth = t.today === 2 ? '2nd' : t.today === 3 ? '3rd' : `${t.today}th`;
   const box = document.getElementById('call');

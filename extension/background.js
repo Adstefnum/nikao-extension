@@ -1,6 +1,6 @@
 // Policy comes from the Nikao desktop daemon (127.0.0.1:47800), or, on machines
 // without it, straight from the sync account (link code in Options).
-import { SAFE_URL_RULES, YOUTUBE_HEADER_RULE, compile, defaultPolicy, dnrRules, matchResults, matchTitle, matchText, matchUrl, useCatalog } from './lib/engine.js';
+import { SAFE_URL_RULES, YOUTUBE_HEADER_RULE, compile, defaultPolicy, dnrRules, hostOf, matchResults, matchTitle, matchText, matchUrl, useCatalog } from './lib/engine.js';
 import { countTry, triesToday } from './lib/tries.js';
 import { strong, verdict, videoVerdict } from './lib/nsfw.js';
 
@@ -59,15 +59,15 @@ function block(tabId, url, hit) {
 // A blocked try: the daemon counts it (all browsers, DNS, apps) and tells the account.
 // Without the daemon, this browser counts (hits within 60 s are one try) and posts
 // each try to the sync account, queued while offline. Returns {today, partner}.
-async function reportTry(rule, why) {
+async function reportTry(rule, why, site = '') {
   try {
-    const res = await fetch(`${DAEMON}/ext/event`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: '', rule, why }) });
+    const res = await fetch(`${DAEMON}/ext/event`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: site, rule, why }) });
     if (res.ok) return await res.json();
   } catch {}
   const { tries, pending = [], link } = await api.storage.local.get(['tries', 'pending', 'link']);
   const c = countTry(tries);
   const next = { tries: c.tries };
-  if (c.counted && link) next.pending = [...pending, { rule: String(rule).slice(0, 80), day: c.tries.day, at: c.tries.last }].slice(-50);
+  if (c.counted && link) next.pending = [...pending, { rule: String(rule).slice(0, 80), site, day: c.tries.day, at: c.tries.last }].slice(-50);
   await api.storage.local.set(next);
   await sendTries();
   const { acct, partner = null } = await api.storage.local.get(['acct', 'partner']);
@@ -171,17 +171,23 @@ async function check(tabId, url) {
   if (hit) block(tabId, url, hit);
 }
 
-api.webNavigation.onBeforeNavigate.addListener((d) => d.frameId === 0 && check(d.tabId, d.url));
+// The last address each tab asked for: a network-rule block page carries no address of its own.
+const lastNav = new Map();
+api.tabs.onRemoved.addListener((id) => lastNav.delete(id));
+api.webNavigation.onBeforeNavigate.addListener((d) => d.frameId === 0 && (/^https?:/.test(d.url) && lastNav.set(d.tabId, d.url), check(d.tabId, d.url)));
 api.webNavigation.onHistoryStateUpdated.addListener((d) => d.frameId === 0 && check(d.tabId, d.url)); // SPA navigation
 api.tabs.onUpdated.addListener((tabId, info) => info.url && check(tabId, info.url));
 
 // The block page asks for tries today and the partner to call.
 api.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg?.blockedTry || sender.url?.split('?')[0] !== api.runtime.getURL('blocked.html')) return;
-  reportTry(msg.blockedTry.rule ?? 'Blocked', msg.blockedTry.why ?? '').then(reply, () => reply({ today: 0, partner: null }));
+  // The site (host only) goes to the partner, so a word on a work site doesn't read like porn.
+  const site = hostOf(msg.blockedTry.u || lastNav.get(sender.tab?.id) || '');
+  reportTry(msg.blockedTry.rule ?? 'Blocked', msg.blockedTry.why ?? '', site).then(reply, () => reply({ today: 0, partner: null }));
   return true;
 });
 
+const SEARCH_HOST = /^(www\.|search\.)?(google\.[a-z.]+|bing\.com|duckduckgo\.com|yahoo\.com|brave\.com|ecosia\.org|startpage\.com|yandex\.[a-z]+|youtube\.com)$/;
 // Content script reports page titles and text typed into search boxes.
 api.runtime.onMessage.addListener((msg, sender) => {
   if (!compiled || !sender.tab) return;
@@ -189,7 +195,9 @@ api.runtime.onMessage.addListener((msg, sender) => {
   // The built-in address only: a relay address from the options could point this at any site.
   if (msg.typed != null && sender.tab.url?.startsWith('https://nikao-relay.vercel.app/')) return;
   const now = Date.now();
-  const hit = msg.title != null ? matchTitle(compiled, msg.title, now, usage) : msg.typed != null ? matchText(compiled, msg.typed, now, usage) : Array.isArray(msg.results) ? matchResults(compiled, msg.results.slice(0, 40).map(String), now, usage) : null;
+  // A title is checked on search engines only (it repeats the query there); elsewhere a word in a title is not a search.
+  const search = SEARCH_HOST.test(new URL(sender.tab.url ?? 'about:blank').hostname);
+  const hit = msg.title != null ? (search ? matchTitle(compiled, msg.title, now, usage) : null) : msg.typed != null ? matchText(compiled, msg.typed, now, usage) : Array.isArray(msg.results) ? matchResults(compiled, msg.results.slice(0, 40).map(String), now, usage) : null;
   if (hit) block(sender.tab.id, sender.tab.url ?? '', hit);
 });
 
