@@ -75,11 +75,18 @@
     }
     if (srcOf(img) !== src) return;
     mark(img, v);
-    // A failed check stays blurred; try again a few times (slow model load, network).
-    const n = (retries.get(img) ?? 0) + 1;
-    if (v?.error && n <= 3) {
+    // A failed check stays blurred (fails closed); keep trying, slower each time (slow model
+    // load, a network or DNS stall, the background restarting). Stopping after 3 tries left
+    // pictures that never change src (Meet avatars) blurred for good.
+    // data-nikao-retry shows the try count in DevTools.
+    if (v?.error) {
+      const n = (retries.get(img) ?? 0) + 1;
       retries.set(img, n);
-      setTimeout(() => { done.delete(img); checkImg(img); }, 3000 * n);
+      img.setAttribute('data-nikao-retry', String(n));
+      setTimeout(() => { done.delete(img); checkImg(img); }, Math.min(3000 * 2 ** (n - 1), 60_000));
+    } else {
+      retries.delete(img);
+      img.removeAttribute('data-nikao-retry');
     }
   }
 
